@@ -15,47 +15,29 @@ permissions:
   packages: write
 
 jobs:
-  check-and-build:
+  build:
     runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.resolve.outputs.version }}
-      should_build: ${{ steps.resolve.outputs.should_build }}
     steps:
-      - name: Resolve target Caddy version
+      - name: Resolve Caddy version and image name
         id: resolve
-        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_VERSION: ${{ inputs.caddy_version }}
-          RAW_OWNER: ${{ github.repository_owner }}
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+        shell: bash
         run: |
-          OWNER="${RAW_OWNER,,}"
-          IMAGE_NAME="ghcr.io/${OWNER}/caddy-custom"
-          echo "image_name=$IMAGE_NAME" >> "$GITHUB_OUTPUT"
+          owner="${REPOSITORY_OWNER,,}"
+          image="ghcr.io/${owner}/caddy-custom"
 
-          if [ -n "$INPUT_VERSION" ]; then
-            VERSION="${INPUT_VERSION#v}"
+          if [[ -n "$INPUT_VERSION" ]]; then
+            version="${INPUT_VERSION#v}"
           else
-            LATEST_TAG=$(gh api repos/caddyserver/caddy/releases/latest --jq '.tag_name')
-            VERSION="${LATEST_TAG#v}"
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-
-          # Check if the versioned tag already exists in GHCR
-          if docker manifest inspect "${IMAGE_NAME}:${VERSION}" >/dev/null 2>&1; then
-            echo "should_build=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            version="$(gh api repos/caddyserver/caddy/releases/latest --jq '.tag_name')"
+            version="${version#v}"
           fi
 
-  build:
-    needs: check-and-build
-    if: ${{ needs.check-and-build.outputs.should_build == 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: docker/setup-buildx-action@v3
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
 
       - uses: docker/login-action@v3
         with:
@@ -63,15 +45,36 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Skip if version already exists
+        id: check
+        env:
+          IMAGE: ${{ steps.resolve.outputs.image }}
+          VERSION: ${{ steps.resolve.outputs.version }}
+        shell: bash
+        run: |
+          if docker manifest inspect "${IMAGE}:${VERSION}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "${IMAGE}:${VERSION} already exists; skipping build."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.exists != 'true'
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.check.outputs.exists != 'true'
+
       - uses: docker/build-push-action@v6
+        if: steps.check.outputs.exists != 'true'
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
           build-args: |
-            CADDY_VERSION=${{ needs.check-and-build.outputs.version }}
+            CADDY_VERSION=${{ steps.resolve.outputs.version }}
           tags: |
-            ghcr.io/${{ github.repository_owner }}/caddy-custom:${{ needs.check-and-build.outputs.version }}
-            ghcr.io/${{ github.repository_owner }}/caddy-custom:latest
+            ${{ steps.resolve.outputs.image }}:${{ steps.resolve.outputs.version }}
+            ${{ steps.resolve.outputs.image }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
