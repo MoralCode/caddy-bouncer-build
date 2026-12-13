@@ -26,7 +26,7 @@ jobs:
           REPOSITORY_OWNER: ${{ github.repository_owner }}
         run: |
           owner="$(printf '%s' "$REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
-          image="ghcr.io/${owner}/caddy-custom"
+          image="ghcr.io/${owner}/caddy-crowdsec"
 
           if [[ -n "$INPUT_VERSION" ]]; then
             version="${INPUT_VERSION#v}"
