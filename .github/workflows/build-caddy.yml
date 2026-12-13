@@ -24,9 +24,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_VERSION: ${{ inputs.caddy_version }}
           REPOSITORY_OWNER: ${{ github.repository_owner }}
-        shell: bash
         run: |
-          owner="${REPOSITORY_OWNER,,}"
+          owner="$(printf '%s' "$REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
           image="ghcr.io/${owner}/caddy-custom"
 
           if [[ -n "$INPUT_VERSION" ]]; then
