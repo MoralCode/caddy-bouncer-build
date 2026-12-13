@@ -23,6 +23,7 @@ jobs:
     steps:
       - name: Resolve target Caddy version
         id: resolve
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_VERSION: ${{ inputs.caddy_version }}
