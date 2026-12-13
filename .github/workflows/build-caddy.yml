@@ -26,8 +26,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_VERSION: ${{ inputs.caddy_version }}
-          IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/caddy-custom
+          RAW_OWNER: ${{ github.repository_owner }}
         run: |
+          OWNER="${RAW_OWNER,,}"
+          IMAGE_NAME="ghcr.io/${OWNER}/caddy-custom"
+          echo "image_name=$IMAGE_NAME" >> "$GITHUB_OUTPUT"
+
           if [ -n "$INPUT_VERSION" ]; then
             VERSION="${INPUT_VERSION#v}"
           else
